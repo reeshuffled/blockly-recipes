@@ -15,6 +15,7 @@ export interface BlockLike {
   getFieldValue(name: string): string | null;
   getInputTargetBlock(name: string): BlockLike | null;
   getNextBlock(): BlockLike | null;
+  getCommentText?(): string | null;
 }
 
 /** Walk the entire workspace; concatenate all top-level chains. */
@@ -46,11 +47,13 @@ function walkInputValue(block: BlockLike | null): InputValue | null {
   if (!block) return null;
   if (block.type === 'ingredient') {
     const rawAmount = block.getFieldValue('AMOUNT');
+    const note = block.getCommentText?.()?.trim() || undefined;
     return {
       kind: 'ingredient',
       name: block.getFieldValue('NAME') ?? '',
       amount: rawAmount !== null ? parseFloat(rawAmount) : 1,
       unit: (block.getFieldValue('UNIT') ?? 'piece') as UnitType,
+      ...(note ? { note } : {}),
     };
   }
   if (block.type === 'var_ref') {
@@ -58,6 +61,26 @@ function walkInputValue(block: BlockLike | null): InputValue | null {
       kind: 'varRef',
       name: block.getFieldValue('NAME') ?? '',
     };
+  }
+  if (block.type === 'ingredient_list') {
+    const items: InputValue[] = [];
+    let i = 0;
+    let emptyStreak = 0;
+    while (i <= 50) {
+      const child = block.getInputTargetBlock(`INPUT${i}`) as BlockLike | null | undefined;
+      if (child === undefined) break;
+      if (child !== null) {
+        emptyStreak = 0;
+        const val = walkInputValue(child);
+        if (val) items.push(val);
+      } else {
+        emptyStreak++;
+        if (emptyStreak > 2) break;
+      }
+      i++;
+    }
+    const conjunction = (block.getFieldValue('CONJUNCTION') ?? 'and') as 'and' | 'or';
+    return { kind: 'list', items, conjunction };
   }
   return null;
 }
@@ -90,14 +113,16 @@ function walkBlock(block: BlockLike, defs: ActionDef[]): RecipeNode | null {
       i++;
     }
 
-    // If no slots were filled, treat as "consume previous result"
-    if (inputs.length === 0) {
+    // If no slots were filled and the action takes input, treat as "consume previous result"
+    if (inputs.length === 0 && !def?.noInput) {
       inputs.push({ kind: 'prevResult' });
     }
 
     const resultName = block.getFieldValue('RESULT') ?? '';
     const param = block.getFieldValue('PARAM') ?? undefined;
+    const vessel = block.getFieldValue('VESSEL')?.trim() || undefined;
 
+    const aside = block.getCommentText?.()?.trim() || undefined;
     return {
       kind: 'action',
       verbId,
@@ -105,6 +130,9 @@ function walkBlock(block: BlockLike, defs: ActionDef[]): RecipeNode | null {
       inputs,
       resultName: resultName || undefined,
       param: param || undefined,
+      vessel,
+      aside,
+      noInput: def?.noInput,
       producesState: def?.producesState,
       acceptsStates: def?.acceptsStates,
     };
@@ -112,10 +140,8 @@ function walkBlock(block: BlockLike, defs: ActionDef[]): RecipeNode | null {
 
   switch (block.type) {
     case 'step': {
-      return {
-        kind: 'step',
-        text: block.getFieldValue('TEXT') ?? '',
-      };
+      const aside = block.getCommentText?.()?.trim() || undefined;
+      return { kind: 'step', text: block.getFieldValue('TEXT') ?? '', aside };
     }
 
     case 'repeat_recipe': {

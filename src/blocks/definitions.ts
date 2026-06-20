@@ -5,141 +5,10 @@
 import * as Blockly from 'blockly';
 import { UNITS } from '../model/types.ts';
 import type { ActionDef } from '../model/types.ts';
+import { StickyNoteIcon } from './stickyNoteIcon.ts';
 
 // Build the dropdown options list Blockly expects: [[label, value], ...]
 const UNIT_OPTIONS = UNITS.map((u) => [u, u] as [string, string]);
-
-// ── Mutator helpers (registered once) ───────────────────────────────────────
-// Modelled on Blockly's lists_create_with mutator.
-// recipe_action_container holds recipe_action_item blocks inside the mutator UI.
-
-const MUTATOR_CONTAINER_TYPE = 'recipe_action_container';
-const MUTATOR_ITEM_TYPE = 'recipe_action_item';
-
-function registerMutatorHelpers(): void {
-  if (Blockly.Blocks[MUTATOR_CONTAINER_TYPE]) return; // idempotent
-
-  Blockly.Blocks[MUTATOR_CONTAINER_TYPE] = {
-    init(this: Blockly.Block) {
-      this.appendDummyInput().appendField('ingredient slots');
-      this.appendStatementInput('STACK');
-      this.setColour(150);
-      this.contextMenu = false;
-    },
-  };
-
-  Blockly.Blocks[MUTATOR_ITEM_TYPE] = {
-    init(this: Blockly.Block) {
-      this.appendDummyInput().appendField('slot');
-      this.setPreviousStatement(true);
-      this.setNextStatement(true);
-      this.setColour(150);
-      this.contextMenu = false;
-    },
-  };
-}
-
-// ── Variadic mutator implementation ─────────────────────────────────────────
-
-interface ActionMutatable extends Blockly.Block {
-  itemCount_: number;
-  updateShape_(): void;
-}
-
-const actionMutator = {
-  itemCount_: 1,
-
-  mutationToDom(this: ActionMutatable): Element {
-    const container = Blockly.utils.xml.createElement('mutation');
-    container.setAttribute('items', String(this.itemCount_));
-    return container;
-  },
-
-  domToMutation(this: ActionMutatable, xmlElement: Element): void {
-    this.itemCount_ = parseInt(xmlElement.getAttribute('items') ?? '1', 10);
-    this.updateShape_();
-  },
-
-  saveExtraState(this: ActionMutatable): { itemCount: number } {
-    return { itemCount: this.itemCount_ };
-  },
-
-  loadExtraState(this: ActionMutatable, state: { itemCount: number }): void {
-    this.itemCount_ = state.itemCount ?? 1;
-    this.updateShape_();
-  },
-
-  decompose(this: ActionMutatable, workspace: Blockly.WorkspaceSvg): Blockly.Block {
-    const topBlock = workspace.newBlock(MUTATOR_CONTAINER_TYPE);
-    (topBlock as Blockly.Block & { initSvg(): void; render(): void }).initSvg();
-    let connection = topBlock.getInput('STACK')!.connection!;
-    for (let i = 0; i < this.itemCount_; i++) {
-      const itemBlock = workspace.newBlock(MUTATOR_ITEM_TYPE);
-      (itemBlock as Blockly.Block & { initSvg(): void }).initSvg();
-      connection.connect(itemBlock.previousConnection!);
-      connection = itemBlock.nextConnection!;
-    }
-    return topBlock;
-  },
-
-  compose(this: ActionMutatable, topBlock: Blockly.Block): void {
-    let itemBlock: Blockly.Block | null = topBlock.getInputTargetBlock('STACK');
-    const connections: (Blockly.Connection | null)[] = [];
-    while (itemBlock && !itemBlock.isInsertionMarker()) {
-      connections.push(
-        (itemBlock as Blockly.Block & { valueConnection_?: Blockly.Connection | null })
-          .valueConnection_ ?? null,
-      );
-      itemBlock = itemBlock.nextConnection?.targetBlock() ?? null;
-    }
-    // Disconnect preserved connections
-    for (let i = 0; i < this.itemCount_; i++) {
-      const input = this.getInput(`INPUT${i}`);
-      if (input) {
-        const connection = input.connection?.targetConnection;
-        if (connection && !connections.includes(connection.getSourceBlock().outputConnection)) {
-          connection.disconnect();
-        }
-      }
-    }
-    this.itemCount_ = connections.length;
-    this.updateShape_();
-    // Reconnect
-    for (let i = 0; i < this.itemCount_; i++) {
-      if (connections[i]) {
-        const input = this.getInput(`INPUT${i}`);
-        if (input?.connection) {
-          connections[i]!.reconnect(this, `INPUT${i}`);
-        }
-      }
-    }
-  },
-
-  saveConnections(this: ActionMutatable, topBlock: Blockly.Block): void {
-    let itemBlock: Blockly.Block | null = topBlock.getInputTargetBlock('STACK');
-    let i = 0;
-    while (itemBlock && !itemBlock.isInsertionMarker()) {
-      const b = itemBlock as Blockly.Block & { valueConnection_?: Blockly.Connection | null };
-      const input = this.getInput(`INPUT${i}`);
-      b.valueConnection_ = input?.connection?.targetConnection ?? null;
-      itemBlock = itemBlock.nextConnection?.targetBlock() ?? null;
-      i++;
-    }
-  },
-
-  updateShape_(this: ActionMutatable): void {
-    // Remove old INPUT slots
-    let i = 0;
-    while (this.getInput(`INPUT${i}`)) {
-      this.removeInput(`INPUT${i}`);
-      i++;
-    }
-    // Add new INPUT slots
-    for (let j = 0; j < this.itemCount_; j++) {
-      this.appendValueInput(`INPUT${j}`).setAlign(Blockly.inputs.Align.RIGHT);
-    }
-  },
-};
 
 // ── defineActionBlock ────────────────────────────────────────────────────────
 
@@ -150,44 +19,34 @@ export function defineActionBlock(def: ActionDef): void {
 
   Blockly.Blocks[blockType] = {
     init(this: Blockly.Block) {
-      const self = this as ActionMutatable;
-      self.itemCount_ = 1;
-
-      // Header row: emoji + verb
-      const header = self.appendDummyInput('HEADER');
+      const header = this.appendDummyInput('HEADER');
       if (def.emoji) header.appendField(def.emoji + ' ');
       header.appendField(def.verb);
 
-      // Optional param field (e.g. temperature)
       if (def.paramLabel) {
         header.appendField(' ');
         header.appendField(new Blockly.FieldTextInput(''), 'PARAM');
         header.appendField(` ${def.paramLabel}`);
       }
 
-      // → result name
+      header.appendField('  in ');
+      header.appendField(new Blockly.FieldTextInput(''), 'VESSEL');
       header.appendField('  →');
       header.appendField(new Blockly.FieldTextInput(''), 'RESULT');
 
-      // Initial single value input slot
-      self.appendValueInput('INPUT0').setAlign(Blockly.inputs.Align.RIGHT);
+      if (!def.noInput) {
+        this.appendValueInput('INPUT0').setAlign(Blockly.inputs.Align.RIGHT);
+      }
 
-      self.setPreviousStatement(true, null);
-      self.setNextStatement(true, null);
-      self.setColour(parseInt(def.colour, 10));
-      self.setTooltip(
-        `${def.verb} ingredients. Add slots with the ⚙ mutator. Name the result with →.`,
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setColour(parseInt(def.colour, 10));
+      this.setCommentText('');
+      this.setTooltip(
+        def.noInput
+          ? `${def.verb}. Set the ${def.paramLabel ?? 'param'} in the field. Use the comment icon to add a note.`
+          : `${def.verb} ingredients. Use a list block for multiple inputs. "in" sets the vessel. Use the comment icon to add an aside.`,
       );
-      self.setMutator(
-        new Blockly.icons.MutatorIcon(
-          [MUTATOR_ITEM_TYPE],
-          self as unknown as Blockly.BlockSvg,
-        ),
-      );
-
-      // Mix in the mutator methods
-      Object.assign(self, actionMutator);
-      self.itemCount_ = 1;
     },
   };
 }
@@ -204,27 +63,111 @@ export function registerActionBlocks(defs: ActionDef[]): void {
 // ── Static block definitions ─────────────────────────────────────────────────
 
 export function registerBlocks(): void {
-  registerMutatorHelpers();
-
   // ── ingredient (VALUE block) ───────────────────────────────────────────────
-  // Dropped into action slots; carries name + amount + unit.
   if (!Blockly.Blocks['ingredient']) {
     Blockly.Blocks['ingredient'] = {
       init(this: Blockly.Block) {
         this.appendDummyInput()
-          .appendField('🧂')
           .appendField(new Blockly.FieldTextInput('flour'), 'NAME')
           .appendField(new Blockly.FieldNumber(1, 0, undefined, undefined), 'AMOUNT')
           .appendField(new Blockly.FieldDropdown(UNIT_OPTIONS), 'UNIT');
         this.setOutput(true, null);
         this.setColour(43);
-        this.setTooltip('An ingredient. Drop into an action slot.');
+        this.addIcon(new StickyNoteIcon(this as unknown as Blockly.Block));
+        this.setTooltip('An ingredient. Use the comment icon to add a prep note (e.g. "melted & cooled").');
+      },
+    };
+  }
+
+  // ── ingredient_list (VALUE block) ─────────────────────────────────────────
+  // Inline + / − buttons add/remove slots without a mutator bubble.
+  if (!Blockly.Blocks['ingredient_list']) {
+    interface ListBlock extends Blockly.Block {
+      itemCount_: number;
+      updateShape_(): void;
+    }
+
+    const PLUS_URI =
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
+          '<rect width="20" height="20" rx="3" fill="#555"/>' +
+          '<text x="10" y="15" text-anchor="middle" font-size="15" fill="#fff" font-family="sans-serif">+</text>' +
+          '</svg>',
+      );
+    const MINUS_URI =
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
+          '<rect width="20" height="20" rx="3" fill="#555"/>' +
+          '<text x="10" y="15" text-anchor="middle" font-size="15" fill="#fff" font-family="sans-serif">−</text>' +
+          '</svg>',
+      );
+
+    Blockly.Blocks['ingredient_list'] = {
+      itemCount_: 2,
+
+      init(this: ListBlock) {
+        const addSlot = () => {
+          this.itemCount_++;
+          this.updateShape_();
+        };
+        const removeSlot = () => {
+          if (this.itemCount_ <= 1) return;
+          const last = this.getInput(`INPUT${this.itemCount_ - 1}`);
+          last?.connection?.targetConnection?.getSourceBlock().unplug(true);
+          this.itemCount_--;
+          this.updateShape_();
+        };
+
+        this.appendDummyInput('HEADER')
+          .appendField('📋 ')
+          .appendField(new Blockly.FieldDropdown([['and', 'and'], ['or', 'or']]), 'CONJUNCTION')
+          .appendField('  ')
+          .appendField(new Blockly.FieldImage(PLUS_URI, 20, 20, '+', addSlot))
+          .appendField(' ')
+          .appendField(new Blockly.FieldImage(MINUS_URI, 20, 20, '−', removeSlot));
+
+        for (let i = 0; i < this.itemCount_; i++) {
+          this.appendValueInput(`INPUT${i}`).setAlign(Blockly.inputs.Align.RIGHT);
+        }
+
+        this.setOutput(true, null);
+        this.setColour(43);
+        this.setTooltip('A list of ingredients. + adds a slot, − removes the last.');
+      },
+
+      saveExtraState(this: ListBlock) {
+        return { itemCount: this.itemCount_ };
+      },
+      loadExtraState(this: ListBlock, state: { itemCount: number }) {
+        this.itemCount_ = state.itemCount ?? 2;
+        this.updateShape_();
+      },
+      mutationToDom(this: ListBlock) {
+        const el = Blockly.utils.xml.createElement('mutation');
+        el.setAttribute('items', String(this.itemCount_));
+        return el;
+      },
+      domToMutation(this: ListBlock, xmlElement: Element) {
+        this.itemCount_ = parseInt(xmlElement.getAttribute('items') ?? '2', 10);
+        this.updateShape_();
+      },
+
+      updateShape_(this: ListBlock) {
+        let i = 0;
+        while (this.getInput(`INPUT${i}`)) {
+          this.removeInput(`INPUT${i}`);
+          i++;
+        }
+        for (let j = 0; j < this.itemCount_; j++) {
+          this.appendValueInput(`INPUT${j}`).setAlign(Blockly.inputs.Align.RIGHT);
+        }
       },
     };
   }
 
   // ── var_ref (VALUE block) ──────────────────────────────────────────────────
-  // References a named result produced by an earlier action.
   if (!Blockly.Blocks['var_ref']) {
     Blockly.Blocks['var_ref'] = {
       init(this: Blockly.Block) {
@@ -239,7 +182,6 @@ export function registerBlocks(): void {
   }
 
   // ── step ────────────────────────────────────────────────────────────────────
-  // A single free-text instruction step (kept for backwards compat / plain notes).
   if (!Blockly.Blocks['step']) {
     Blockly.Blocks['step'] = {
       init(this: Blockly.Block) {
@@ -249,7 +191,8 @@ export function registerBlocks(): void {
         this.setPreviousStatement(true, null);
         this.setNextStatement(true, null);
         this.setColour(210);
-        this.setTooltip('A single free-text cooking instruction.');
+        this.addIcon(new StickyNoteIcon(this as unknown as Blockly.Block));
+        this.setTooltip('A single free-text cooking instruction. Click 💬 to add an aside.');
       },
     };
   }

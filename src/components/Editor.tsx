@@ -33,6 +33,23 @@ export function Editor({ toolboxConfig, onWorkspaceChange, onInject, className }
     (ws: WorkspaceSvg) => {
       if (!injected.current) {
         injected.current = true;
+
+        // Set context-aware placeholder text when a comment bubble opens.
+        ws.addChangeListener((event) => {
+          const e = event as { type: string; bubbleType?: string; blockId?: string; isOpen?: boolean };
+          if (e.type !== 'bubble_open' || e.bubbleType !== 'comment' || !e.isOpen) return;
+          setTimeout(() => {
+            const block = e.blockId ? ws.getBlockById(e.blockId) : null;
+            const placeholder =
+              block?.type === 'ingredient'
+                ? 'Prep note, e.g. melted & cooled'
+                : 'Aside or tip, e.g. dough will be very soft';
+            document
+              .querySelectorAll<HTMLTextAreaElement>('.blocklyCommentTextarea')
+              .forEach((ta) => { ta.placeholder = placeholder; });
+          }, 0);
+        });
+
         onInject(ws);
       }
     },

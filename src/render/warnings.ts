@@ -24,6 +24,8 @@ function inputState(
       return prevState;
     case 'varRef':
       return varStates.get(input.name);
+    case 'list':
+      return 'raw';
   }
 }
 

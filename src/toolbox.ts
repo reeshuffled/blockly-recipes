@@ -15,7 +15,6 @@ export function buildToolboxConfig(
   const actionContents: Blockly.utils.toolbox.ToolboxItemInfo[] = defs.map((def) => ({
     kind: 'block',
     type: `action_${def.id}`,
-    extraState: { itemCount: 1 },
   }));
 
   // Variables category: one var_ref block per named result
@@ -40,6 +39,11 @@ export function buildToolboxConfig(
             kind: 'block',
             type: 'ingredient',
             fields: { NAME: 'flour', AMOUNT: 1, UNIT: 'cups' },
+          },
+          {
+            kind: 'block',
+            type: 'ingredient_list',
+            extraState: { itemCount: 2 },
           },
         ],
       },

@@ -156,6 +156,20 @@
   max-width: 200px;
 }
 
+.export-format-select {
+  padding: 5px 6px;
+  font-size: 13px;
+  border: 1px solid #7f8c8d;
+  border-radius: 4px;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+}
+
+.export-format-select:focus {
+  outline: none;
+}
+
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
 
 .btn {

@@ -1,6 +1,4 @@
-// Sidebar/toolbar for managing saved recipes:
-// New, Save (with title + servings), Load, Delete.
-
+import { useState, useRef } from 'react';
 import type { SavedRecipe } from '../model/types.ts';
 
 interface RecipeListProps {
@@ -11,7 +9,8 @@ interface RecipeListProps {
   onTitleChange: (title: string) => void;
   onBaseServingsChange: (n: number) => void;
   onNew: () => void;
-  onSave: () => void;
+  onExport: (format: 'md' | 'json') => void;
+  onImport: (file: File) => void;
   onLoad: (id: string) => void;
   onDelete: (id: string) => void;
 }
@@ -24,13 +23,22 @@ export function RecipeList({
   onTitleChange,
   onBaseServingsChange,
   onNew,
-  onSave,
+  onExport,
+  onImport,
   onLoad,
   onDelete,
 }: RecipeListProps) {
+  const [exportFormat, setExportFormat] = useState<'md' | 'json'>('md');
+  const importRef = useRef<HTMLInputElement>(null);
+
+  function handleImportChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) onImport(file);
+    e.target.value = '';
+  }
+
   return (
     <div className="recipe-toolbar">
-      {/* Recipe title */}
       <input
         type="text"
         className="recipe-title-input"
@@ -39,7 +47,6 @@ export function RecipeList({
         onChange={(e) => onTitleChange(e.target.value)}
       />
 
-      {/* Base servings */}
       <label className="base-servings-label">
         Base servings:
         <input
@@ -55,15 +62,32 @@ export function RecipeList({
         />
       </label>
 
-      {/* Actions */}
       <button type="button" className="btn btn-secondary" onClick={onNew}>
         + New
       </button>
-      <button type="button" className="btn btn-primary" onClick={onSave}>
-        💾 Save
+      <button type="button" className="btn btn-secondary" onClick={() => importRef.current?.click()}>
+        📥 Import
       </button>
+      <input
+        ref={importRef}
+        type="file"
+        accept=".json"
+        style={{ display: 'none' }}
+        onChange={handleImportChange}
+      />
 
-      {/* Saved recipes dropdown */}
+      <button type="button" className="btn btn-primary" onClick={() => onExport(exportFormat)}>
+        📤 Export
+      </button>
+      <select
+        className="export-format-select"
+        value={exportFormat}
+        onChange={(e) => setExportFormat(e.target.value as 'md' | 'json')}
+      >
+        <option value="md">Markdown</option>
+        <option value="json">JSON</option>
+      </select>
+
       {recipes.length > 0 && (
         <select
           className="recipe-select"
@@ -81,7 +105,6 @@ export function RecipeList({
         </select>
       )}
 
-      {/* Delete current recipe */}
       {currentId && (
         <button
           type="button"

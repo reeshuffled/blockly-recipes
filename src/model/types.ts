@@ -13,9 +13,10 @@ export type UnitType = (typeof UNITS)[number];
 // Amounts live at point of use, inside the action slot.
 
 export type InputValue =
-  | { kind: 'ingredient'; name: string; amount: number; unit: UnitType }
+  | { kind: 'ingredient'; name: string; amount: number; unit: UnitType; note?: string }
   | { kind: 'varRef'; name: string }
-  | { kind: 'prevResult' };
+  | { kind: 'prevResult' }
+  | { kind: 'list'; items: InputValue[]; conjunction: 'and' | 'or' };
 
 // ── Action vocabulary ────────────────────────────────────────────────────────
 
@@ -25,6 +26,7 @@ export interface ActionDef {
   emoji?: string;       // e.g. "🥣"
   colour: string;       // Blockly hue string, e.g. "210"
   paramLabel?: string;  // optional trailing free-text field label, e.g. "temperature"
+  noInput?: boolean;    // block has no ingredient slot (e.g. preheat)
   acceptsStates?: string[];  // advisory — soft-warning when input doesn't match
   producesState?: string;    // e.g. "baked"
   builtIn?: boolean;
@@ -39,13 +41,16 @@ export type RecipeNode =
       kind: 'action';
       verbId: string;
       verb: string;
-      inputs: InputValue[];    // empty slots → [{kind:'prevResult'}]
+      inputs: InputValue[];    // empty → [{kind:'prevResult'}] unless noInput
       resultName?: string;     // user-given name for this action's output
       param?: string;          // value of paramLabel field, if any
+      vessel?: string;         // e.g. "large bowl"
+      aside?: string;          // from Blockly block comment
+      noInput?: boolean;
       producesState?: string;
       acceptsStates?: string[];
     }
-  | { kind: 'step'; text: string }
+  | { kind: 'step'; text: string; aside?: string }
   | { kind: 'loop'; mode: 'count' | 'duration'; count: number; duration: string; body: RecipeNode[] }
   | { kind: 'conditional'; mode: 'if' | 'until'; condition: string; body: RecipeNode[] }
   | { kind: 'parallel'; trackA: RecipeNode[]; trackB: RecipeNode[] }

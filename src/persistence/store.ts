@@ -82,3 +82,16 @@ export function deleteRecipe(id: string): void {
   localStorage.removeItem(recipeKey(id));
   saveRecipeIds(loadRecipeIds().filter((i) => i !== id));
 }
+
+// ── Last open ────────────────────────────────────────────────────────────────
+
+const LAST_OPEN_KEY = 'recipe_last_open';
+
+export function loadLastOpenId(): string | null {
+  return localStorage.getItem(LAST_OPEN_KEY);
+}
+
+export function saveLastOpenId(id: string | null): void {
+  if (id === null) localStorage.removeItem(LAST_OPEN_KEY);
+  else localStorage.setItem(LAST_OPEN_KEY, id);
+}

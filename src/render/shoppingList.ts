@@ -32,6 +32,10 @@ export function buildShoppingList(nodes: RecipeNode[], scale: number): ShoppingI
           for (const inp of node.inputs) {
             if (inp.kind === 'ingredient') {
               addIngredient(inp.name, inp.amount, inp.unit);
+            } else if (inp.kind === 'list') {
+              for (const item of inp.items) {
+                if (item.kind === 'ingredient') addIngredient(item.name, item.amount, item.unit);
+              }
             }
           }
           break;
