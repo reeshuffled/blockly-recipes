@@ -2,7 +2,7 @@
 // Captures the workspace ref via onInject so the parent can call
 // Blockly.serialization.workspaces.save/load directly (the JSON path).
 
-import { useRef, useCallback } from 'react';
+import { useRef, useCallback, useEffect } from 'react';
 import { BlocklyWorkspace } from 'react-blockly';
 import type * as Blockly from 'blockly';
 import type { WorkspaceSvg } from 'blockly';
@@ -26,8 +26,10 @@ interface EditorProps {
 }
 
 export function Editor({ toolboxConfig, onWorkspaceChange, onInject, className }: EditorProps) {
-  // Track whether we've fired onInject; BlocklyWorkspace fires it once on mount.
   const injected = useRef(false);
+
+  // Reset on unmount so StrictMode's second mount re-fires onInject with the live workspace.
+  useEffect(() => () => { injected.current = false; }, []);
 
   const handleInject = useCallback(
     (ws: WorkspaceSvg) => {

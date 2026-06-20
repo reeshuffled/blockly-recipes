@@ -50,8 +50,6 @@ export default function App() {
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Read currentId in the auto-save closure without making it a dep (avoids infinite loops)
   const currentIdRef = useRef<string | null>(null);
-  const [workspaceReady, setWorkspaceReady] = useState(false);
-
   // Recipe metadata (stored outside Blockly)
   const [title, setTitle] = useState('');
   const [baseServings, setBaseServings] = useState(4);
@@ -91,12 +89,6 @@ export default function App() {
 
   const handleInject = useCallback((ws: WorkspaceSvg) => {
     workspaceRef.current = ws;
-    setWorkspaceReady(true);
-  }, []);
-
-  // Load last open recipe once after workspace is ready
-  useEffect(() => {
-    if (!workspaceReady) return;
     const lastId = loadLastOpenId();
     if (!lastId) return;
     const saved = loadRecipe(lastId);
@@ -107,10 +99,9 @@ export default function App() {
     setCurrentId(saved.id);
     Blockly.serialization.workspaces.load(
       saved.workspaceJson as Parameters<typeof Blockly.serialization.workspaces.load>[0],
-      workspaceRef.current!,
+      ws,
     );
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceReady]);
+  }, []);
 
   // Auto-save: debounced 600ms whenever workspace content changes
   useEffect(() => {
